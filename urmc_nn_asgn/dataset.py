@@ -3,46 +3,51 @@
 from pathlib import Path
 import numpy as np
 import torch
-from torch.utils.data import Dataset, DataLoader
-
+from torch.utils.data import Dataset
 
 class VisitDataset(Dataset):
-    """Tabular dataset supporting 0, 1, or 2 categorical features.
+    """Tabular dataset supporting categorical features.
     
-    Converts y to log y to improve fitting
-
-    Assumes X columns are ordered as output by build_nn_preprocessing_pipeline:
-    [icd10_cm_code (0), ccsr_code (1), numeric_features..., binary_features...]
+    Converts y to log y to improve fitting.
+    
     """
 
     def __init__(
         self,
         X_path: str | Path,
         y_path: str | Path,
-        active_cat_indices: list[int] | None = None,
-        total_cat_cols: int = 2,
-        log_target: bool = True
+        cat_col_indices: dict[str, int] | None = None,
+        active_cat_cols: list[str] | None = None,
+        log_target: bool = True,
     ):
-        
-        
         self.log_target = log_target
         X = np.load(X_path)
         y = np.load(y_path)
 
-        if active_cat_indices is None:
-            active_cat_indices = [0, 1]
+        cat_col_indices = cat_col_indices or {}
 
-        # Continuous + binary features start after all categorical columns
-        # Kept as float32 for linear layers
-        self.x_cont = torch.tensor(X[:, total_cat_cols:], dtype=torch.float32)
+        # Use all columns if active_cat_cols not set
+        if active_cat_cols is None:
+            active_cat_cols = list(cat_col_indices.keys())
 
-        # Slice only the requested categorical columns as int64 (torch.long) for nn.Embedding
-        if len(active_cat_indices) > 0:
-            self.x_cat = torch.tensor(X[:, active_cat_indices], dtype=torch.long)
+        unknown = set(active_cat_cols) - set(cat_col_indices.keys())
+        if unknown:
+            raise ValueError(f"Active categorical columns {unknown}"
+                             "not found in cat_col_indices "
+                             f"{list(cat_col_indices.keys())}.")
+
+        # Exclude ALL categorical columns (active or inactive) from continuous features
+        all_cat_positions = set(cat_col_indices.values())
+        cont_positions = [i for i in range(X.shape[1]) if i not in all_cat_positions]
+        self.x_cont = torch.tensor(X[:, cont_positions], dtype=torch.float32)
+
+        # Slice only the requested active categorical columns in exact order
+        if len(active_cat_cols) > 0:
+            selected_positions = [cat_col_indices[col] for col in active_cat_cols]
+            self.x_cat = torch.tensor(X[:, selected_positions], dtype=torch.long)
         else:
-            # Empty tensor with shape (N, 0) so DataLoader batching works uniformly
             self.x_cat = torch.empty((len(X), 0), dtype=torch.long)
-            
+
         # Transform target to log1p(y) for right-skewed cost regression
         if self.log_target:
             if np.any(y < 0):

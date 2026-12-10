@@ -53,7 +53,6 @@ class VisitCostNN(nn.Module):
         total_emb_dim = sum(emb_dim for _, emb_dim in self.embedding_specs.values())
         in_features = num_cont_features + total_emb_dim
 
-        # 2 hidden layers + 1 numeric output head
         self.mlp = nn.Sequential(
             nn.Linear(in_features, hidden_dims[0]),
             nn.ReLU(),
