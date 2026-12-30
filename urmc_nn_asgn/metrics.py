@@ -12,37 +12,6 @@ def _to_1d_numpy(arr: torch.Tensor | np.ndarray) -> np.ndarray:
 
 
 
-def evaluate_dataset(model, loader, criterion, device, log_target: bool,
-                     rm: RegressionMetrics | None = None, row_idx: int =None,
-                     train_loss: float = None):
-    model.eval()
-    loss_sum = 0.0
-    preds, targets = [], []
-
-    with torch.no_grad():
-        for x_cat, x_cont, y_log in loader:
-            x_cat, x_cont, y_log = x_cat.to(device), x_cont.to(device), y_log.to(device)
-            preds_log = model(x_cat, x_cont)
-
-            loss_sum += criterion(preds_log, y_log).item() * len(y_log)
-            preds.append(preds_log)
-            targets.append(y_log)
-
-    n_samples = len(loader.dataset)
-    mean_loss = loss_sum / n_samples
-
-    if rm is None:
-        rm = RegressionMetrics(log_target=log_target)
-
-    rm.update(y_actual=torch.cat(targets),
-              y_pred=torch.cat(preds),
-              loss=mean_loss,
-              train_loss = train_loss,
-              row_idx=row_idx)
-    
-    return mean_loss, rm
-
-
 class RegressionMetrics:
     """Accumulates predictions/actuals per validation loop and computes log + dollar metrics."""
 
@@ -164,3 +133,37 @@ class RegressionMetrics:
                                     pd.Series(dollar_dict)])
 
         return this_stats_ser
+    
+    
+
+
+
+def evaluate_dataset(model, loader, criterion, device, log_target: bool,
+                     rm: RegressionMetrics | None = None, row_idx: int =None,
+                     train_loss: float = None):
+    model.eval()
+    loss_sum = 0.0
+    preds, targets = [], []
+
+    with torch.no_grad():
+        for x_cat, x_cont, y_log in loader:
+            x_cat, x_cont, y_log = x_cat.to(device), x_cont.to(device), y_log.to(device)
+            preds_log = model(x_cat, x_cont)
+
+            loss_sum += criterion(preds_log, y_log).item() * len(y_log)
+            preds.append(preds_log)
+            targets.append(y_log)
+
+    n_samples = len(loader.dataset)
+    mean_loss = loss_sum / n_samples
+
+    if rm is None:
+        rm = RegressionMetrics(log_target=log_target)
+
+    rm.update(y_actual=torch.cat(targets),
+              y_pred=torch.cat(preds),
+              loss=mean_loss,
+              train_loss = train_loss,
+              row_idx=row_idx)
+    
+    return mean_loss, rm
