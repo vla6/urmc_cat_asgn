@@ -11,6 +11,38 @@ def _to_1d_numpy(arr: torch.Tensor | np.ndarray) -> np.ndarray:
     return np.asarray(arr, dtype=np.float64).reshape(-1)
 
 
+
+def evaluate_dataset(model, loader, criterion, device, log_target: bool,
+                     rm: RegressionMetrics | None = None, row_idx: int =None,
+                     train_loss: float = None):
+    model.eval()
+    loss_sum = 0.0
+    preds, targets = [], []
+
+    with torch.no_grad():
+        for x_cat, x_cont, y_log in loader:
+            x_cat, x_cont, y_log = x_cat.to(device), x_cont.to(device), y_log.to(device)
+            preds_log = model(x_cat, x_cont)
+
+            loss_sum += criterion(preds_log, y_log).item() * len(y_log)
+            preds.append(preds_log)
+            targets.append(y_log)
+
+    n_samples = len(loader.dataset)
+    mean_loss = loss_sum / n_samples
+
+    if rm is None:
+        rm = RegressionMetrics(log_target=log_target)
+
+    rm.update(y_actual=torch.cat(targets),
+              y_pred=torch.cat(preds),
+              loss=mean_loss,
+              train_loss = train_loss,
+              row_idx=row_idx)
+    
+    return mean_loss, rm
+
+
 class RegressionMetrics:
     """Accumulates predictions/actuals per validation loop and computes log + dollar metrics."""
 
@@ -24,7 +56,9 @@ class RegressionMetrics:
 
     def update(self, y_actual: torch.Tensor | np.ndarray,
                y_pred: torch.Tensor | np.ndarray,
-              row_idx = None) -> None:
+               loss = None,
+               train_loss = None,
+               row_idx = None) -> None:
         
         actual = _to_1d_numpy(y_actual)
         pred = _to_1d_numpy(y_pred)
@@ -36,6 +70,12 @@ class RegressionMetrics:
         new_frame = pair_stats.to_frame().T
         if row_idx is not None:
             new_frame.index = [row_idx]
+        
+        if loss is not None:
+            new_frame['loss'] = loss
+        if train_loss is not None:
+            new_frame['train_loss'] = train_loss
+
         self.metrics_frame = pd.concat([self.metrics_frame, new_frame],
                                        axis=0)
         
@@ -44,14 +84,15 @@ class RegressionMetrics:
     
     @staticmethod
     def _get_str_format(stats_name) -> str:
-        if stats_name.startswith('r2_'):
+        if stats_name.startswith('r2_') or stats_name.endswith('_log'):
             return '.4f'
-        elif stats_name.endswith('_log'):
+        elif stats_name == 'mse_doll':
             return '.4f'
         else:
             return ',.0f'
         
-    def display_str(self, iloc_idx = -1, stats_list = None) -> str:
+    def display_str(self, iloc_idx = -1, stats_list = None,
+                   join_str = ', ') -> str:
         
         if stats_list is None:
             if self.log_target:
@@ -67,7 +108,7 @@ class RegressionMetrics:
         this_stats_str = [f"{stats_list[i]}: {this_stats_list[i]:{stats_fmt[i]}}"
                           for i in range(0, len(stats_list))]
         
-        return '|'.join(this_stats_str)
+        return join_str.join(this_stats_str)
 
                            
     @staticmethod

@@ -5,6 +5,8 @@ import torch.nn as nn
 
 import urmc_nn_asgn.config as config
 
+from torch import Tensor
+
 
 class VisitCostNN(nn.Module):
     """Feedforward NN for tabular visit data supporting 0, 1, or 2 categoricals.
@@ -19,13 +21,11 @@ class VisitCostNN(nn.Module):
     your data loader.
     """
 
-    def __init__(
-        self,
-        num_cont_features: int = len(config.DATA_COLS_NUM),
-        embedding_specs: dict[str, tuple[int, int]] | None = None,
-        hidden_dims: tuple[int, int] = (config.NN_DIM_1, config.NN_DIM_2),
-        dropout: float = config.DROPOUT,
-    ):
+    def __init__(self, 
+                 num_cont_features: int = len(config.DATA_COLS_NUM),
+                 embedding_specs: dict[str, tuple[int, int]] | None = None,
+                 hidden_dims: tuple[int, int] = (config.NN_DIM_1, config.NN_DIM_2),
+                 dropout: float = config.DROPOUT):
         super().__init__()
         
         self.embedding_specs = embedding_specs or {}
@@ -63,7 +63,7 @@ class VisitCostNN(nn.Module):
             nn.Linear(hidden_dims[1], 1),
         )
         
-    def get_cat_embeddings(self, x_cat: torch.Tensor) -> torch.Tensor | None:
+    def get_cat_embeddings(self, x_cat: Tensor) -> Tensor | None:
         """Extracts and concatenates categorical embeddings for visualization."""
         
         if len(self.embeddings) == 0:
@@ -73,12 +73,11 @@ class VisitCostNN(nn.Module):
     
         return torch.cat(emb_list, dim=1)
 
-    def forward(
-        self,
-        x_cat: torch.Tensor,
-        x_cont: torch.Tensor,
-        return_embeddings: bool = False,
-    ) -> torch.Tensor | tuple[torch.Tensor, torch.Tensor | None]:
+    def forward(self,
+                x_cat: Tensor,
+                x_cont: Tensor,
+                return_embeddings: bool = False) -> Tensor | tuple[Tensor, Tensor | None]:
+        
         cat_emb = self.get_cat_embeddings(x_cat)
 
         if cat_emb is not None:

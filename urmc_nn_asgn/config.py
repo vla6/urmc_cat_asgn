@@ -25,3 +25,5 @@ NN_DIM_2 = 64
 
 EMB_DIM_1 = 16
 EMB_DIM_2 = 4
+
+N_EPOCHS = 5

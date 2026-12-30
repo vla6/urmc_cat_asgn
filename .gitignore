@@ -2,7 +2,7 @@
 __pycache__/
 *.py[codz]
 *$py.class
-
+to_do.txt
 .DS_Store
 
 # C extensions
