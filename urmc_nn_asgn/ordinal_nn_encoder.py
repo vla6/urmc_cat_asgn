@@ -9,6 +9,8 @@ from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.preprocessing import OrdinalEncoder
 
 
+from sklearn.utils.validation import check_is_fitted
+
 class OrdinalNNEncoder(BaseEstimator, TransformerMixin):
     """
     Ordinal Encoder wrapper with custom missing and unknown value handling, to assist with 
@@ -134,3 +136,38 @@ class OrdinalNNEncoder(BaseEstimator, TransformerMixin):
 
     def get_feature_names_out(self, input_features=None):
         return self.encoder_.get_feature_names_out(input_features)
+    
+    def _resolve_feature_idx(self, feature: int | str) -> int:
+        check_is_fitted(self, "categories_")
+        if isinstance(feature, int):
+            if not (0 <= feature < len(self.categories_)):
+                raise IndexError(f"feature index {feature} out of range for {len(self.categories_)} columns.")
+            return feature
+        if hasattr(self, "feature_names_in_"):
+            names = list(self.feature_names_in_)
+            if feature in names:
+                return names.index(feature)
+        raise KeyError(f"Feature {feature!r} not found in fitted encoder.")
+
+
+    def get_index_labels(self, feature: int | str = 0, include_special: bool = True) -> list:
+        """Return labels ordered by encoded embedding index (0 .. n_categories - 1)."""
+        idx = self._resolve_feature_idx(feature)
+        cats = list(self.categories_[idx])
+        shift = int(getattr(self, "shift_value_", 0))
+
+        labels: list = []
+        if include_special and shift > 0:
+            strategy = self.encode_missing_unknown
+            if strategy == "separate":
+                labels.extend(["<MISSING>", "<UNKNOWN>"])
+            elif strategy == "missing_only":
+                labels.append("<MISSING>")
+            elif strategy == "unknown_only":
+                labels.append("<UNKNOWN>")
+            elif strategy == "combined":
+                labels.append("<MISSING_OR_UNKNOWN>")
+
+        # Categories sit right after the shifted special tokens
+        labels.extend(cats)
+        return labels

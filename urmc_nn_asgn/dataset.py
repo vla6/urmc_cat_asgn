@@ -15,14 +15,24 @@ class VisitDataset(Dataset):
     def __init__(
         self,
         X_path: str | Path,
-        y_path: str | Path,
+        y_path: str | Path | None = None,
         cat_col_indices: dict[str, int] | None = None,
         active_cat_cols: list[str] | None = None,
         log_target: bool = True,
     ):
         self.log_target = log_target
         X = np.load(X_path)
-        y = np.load(y_path)
+        
+        # If applicable, get y value and optionally log1p(y) transform
+        if y_path is not None:
+            y = np.load(y_path)
+            if self.log_target:
+                if np.any(y < 0):
+                    raise ValueError("Target y contains negative values; cannot apply log1p.")
+                y = np.log1p(y)
+            self.y: torch.Tensor | None = torch.tensor(y, dtype=torch.float32)
+        else:
+            self.y = None
 
         cat_col_indices = cat_col_indices or {}
 
@@ -48,13 +58,6 @@ class VisitDataset(Dataset):
         else:
             self.x_cat = torch.empty((len(X), 0), dtype=torch.long)
 
-        # Transform target to log1p(y) for right-skewed cost regression
-        if self.log_target:
-            if np.any(y < 0):
-                raise ValueError("Target y contains negative values; cannot apply log1p.")
-            y = np.log1p(y)
-
-        self.y = torch.tensor(y, dtype=torch.float32)
 
     def __len__(self) -> int:
         return len(self.y)
